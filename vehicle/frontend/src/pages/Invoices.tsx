@@ -2,80 +2,84 @@ import { useState } from 'react';
 import { api } from '../api';
 import { useAuth } from '../auth';
 import type { Invoice, ServiceRequest } from '../types';
-import { Empty, FormDialog, Header, inr, label, Loaded, Plate, statusOf, useLoad } from '../ui';
+import { Empty, FormDialog, Header, inr, label, Loaded, Plate, prime, statusOf, useLoad } from '../ui';
 
-const load = () => Promise.all([api.invoices(), api.services()]);
+const load = async () => {
+    const [invoices, jobs] = await Promise.all([api.invoices(), api.services()]);
+    prime(api.services, jobs); // the Dashboard shows the new totals at once
+    return [invoices, jobs] as const;
+};
 
 export default function Invoices() {
-  const { isAdmin } = useAuth();
-  const state = useLoad(load);
-  const [billing, setBilling] = useState<ServiceRequest | null>(null);
-  const [viewing, setViewing] = useState<{ inv: Invoice; job?: ServiceRequest } | null>(null);
+    const { isAdmin } = useAuth();
+    const state = useLoad(load);
+    const [billing, setBilling] = useState<ServiceRequest | null>(null);
+    const [viewing, setViewing] = useState<{ inv: Invoice; job?: ServiceRequest } | null>(null);
 
-  return (
-    <>
-      <Header title="Invoices" />
-      <Loaded {...state}>{([invoices, jobs]) => {
-        const ready = jobs.filter((j) => statusOf(j.status) === 'COMPLETED' && !j.invoice);
-        const jobFor = (i: Invoice) => jobs.find((j) => j.invoice?.invoiceId === i.invoiceId);
-        return (
-          <>
-            {viewing && (
-              <article className="bill">
-                <h2>Invoice {viewing.inv.invoiceNumber}</h2>
-                {viewing.job ? <>
-                  <Plate no={viewing.job.vehicleNumber} />
-                  <p>Billed to {viewing.job.ownerName}{viewing.job.customer ? `, ${viewing.job.customer.phoneNumber}` : ''}</p>
-                  <p>Job {viewing.job.requestId}: {viewing.job.serviceType}</p>
-                </> : <p>This invoice is not linked to a service request.</p>}
-                <p className="total">{inr(viewing.inv.amount)}</p>
-                <p>{label(viewing.inv.paymentStatus || 'UNPAID')}</p>
-                <div className="actions no-print">
-                  <button onClick={() => print()}>Print</button>
-                  <button className="quiet" onClick={() => setViewing(null)}>Close</button>
-                </div>
-              </article>
+    return (
+        <>
+            <Header title="Invoices" />
+            <Loaded {...state}>{([invoices, jobs]) => {
+                const ready = jobs.filter((j) => statusOf(j.status) === 'COMPLETED' && !j.invoice);
+                const jobFor = (i: Invoice) => jobs.find((j) => j.invoice?.invoiceId === i.invoiceId);
+                return (
+                    <>
+                        {viewing && (
+                            <article className="bill">
+                                <h2>Invoice {viewing.inv.invoiceNumber}</h2>
+                                {viewing.job ? <>
+                                    <Plate no={viewing.job.vehicleNumber} />
+                                    <p>Billed to {viewing.job.ownerName}{viewing.job.customer ? `, ${viewing.job.customer.phoneNumber}` : ''}</p>
+                                    <p>Job {viewing.job.requestId}: {viewing.job.serviceType}</p>
+                                </> : <p>This invoice is not linked to a service request.</p>}
+                                <p className="total">{inr(viewing.inv.amount)}</p>
+                                <p>{label(viewing.inv.paymentStatus || 'UNPAID')}</p>
+                                <div className="actions no-print">
+                                    <button onClick={() => print()}>Print</button>
+                                    <button className="quiet" onClick={() => setViewing(null)}>Close</button>
+                                </div>
+                            </article>
+                        )}
+                        <div className="no-print">
+                            {ready.length > 0 && <>
+                                <h2>Ready to invoice</h2>
+                                <ul className="cards">{ready.map((j) => (
+                                    <li key={j.requestId}>
+                                        <Plate no={j.vehicleNumber} />
+                                        <p>Job {j.requestId}: {j.ownerName}</p>
+                                        <b>{inr(j.estimatedCost)}</b>
+                                        {isAdmin ? <button onClick={() => setBilling(j)}>Generate invoice</button>
+                                            : <small>An administrator can generate this invoice.</small>}
+                                    </li>
+                                ))}</ul>
+                                <h2>Issued</h2>
+                            </>}
+                            {invoices.length === 0 ? <Empty>No invoices yet. Complete a service request to bill it.</Empty> : (
+                                <div className="table"><table>
+                                    <thead><tr><th>Invoice</th><th>Customer</th><th>Amount</th><th>Payment</th><th /></tr></thead>
+                                    <tbody>{invoices.map((i) => (
+                                        <tr key={i.invoiceId}>
+                                            <td>{i.invoiceNumber}</td><td>{jobFor(i)?.ownerName ?? 'Not linked'}</td>
+                                            <td className="num">{inr(i.amount)}</td><td>{label(i.paymentStatus || 'UNPAID')}</td>
+                                            <td className="actions"><button className="quiet" onClick={() => setViewing({ inv: i, job: jobFor(i) })}>View</button></td>
+                                        </tr>
+                                    ))}</tbody>
+                                </table></div>
+                            )}
+                        </div>
+                    </>
+                );
+            }}</Loaded>
+            {billing && (
+                <FormDialog title={`Invoice job ${billing.requestId}`} action="Generate invoice" onClose={() => setBilling(null)}
+                            onSubmit={async (f) => {
+                                await api.generateInvoice(billing.requestId, Number(f.get('amount')), String(f.get('status')));
+                                await state.reload();
+                            }}>
+                    <label>Amount (₹)<input name="amount" type="number" min="0.01" step="0.01" required defaultValue={billing.estimatedCost} /></label>
+                    <label>Payment<select name="status"><option value="UNPAID">Unpaid</option><option value="PAID">Paid</option></select></label>
+                </FormDialog>
             )}
-            <div className="no-print">
-              {ready.length > 0 && <>
-                <h2>Ready to invoice</h2>
-                <ul className="cards">{ready.map((j) => (
-                  <li key={j.requestId}>
-                    <Plate no={j.vehicleNumber} />
-                    <p>Job {j.requestId}: {j.ownerName}</p>
-                    <b>{inr(j.estimatedCost)}</b>
-                    {isAdmin ? <button onClick={() => setBilling(j)}>Generate invoice</button>
-                      : <small>An administrator can generate this invoice.</small>}
-                  </li>
-                ))}</ul>
-                <h2>Issued</h2>
-              </>}
-              {invoices.length === 0 ? <Empty>No invoices yet. Complete a service request to bill it.</Empty> : (
-                <div className="table"><table>
-                  <thead><tr><th>Invoice</th><th>Customer</th><th>Amount</th><th>Payment</th><th /></tr></thead>
-                  <tbody>{invoices.map((i) => (
-                    <tr key={i.invoiceId}>
-                      <td>{i.invoiceNumber}</td><td>{jobFor(i)?.ownerName ?? 'Not linked'}</td>
-                      <td className="num">{inr(i.amount)}</td><td>{label(i.paymentStatus || 'UNPAID')}</td>
-                      <td className="actions"><button className="quiet" onClick={() => setViewing({ inv: i, job: jobFor(i) })}>View</button></td>
-                    </tr>
-                  ))}</tbody>
-                </table></div>
-              )}
-            </div>
-          </>
-        );
-      }}</Loaded>
-      {billing && (
-        <FormDialog title={`Invoice job ${billing.requestId}`} action="Generate invoice" onClose={() => setBilling(null)}
-          onSubmit={async (f) => {
-            await api.generateInvoice(billing.requestId, Number(f.get('amount')), String(f.get('status')));
-            await state.reload();
-          }}>
-          <label>Amount (₹)<input name="amount" type="number" min="0.01" step="0.01" required defaultValue={billing.estimatedCost} /></label>
-          <label>Payment<select name="status"><option value="UNPAID">Unpaid</option><option value="PAID">Paid</option></select></label>
-        </FormDialog>
-      )}
-    </>
-  );
+        </>
+    );
 }

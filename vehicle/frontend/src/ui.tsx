@@ -6,6 +6,7 @@ export const label = (s: string) => s.charAt(0) + s.slice(1).toLowerCase().repla
 
 const cache = new Map<unknown, unknown>();
 export const clearCache = () => cache.clear();
+export const prime = <T,>(load: () => Promise<T>, data: T) => { cache.set(load, data); };
 
 export function useLoad<T>(load: () => Promise<T>) {
   const [data, setData] = useState<T | undefined>(() => cache.get(load) as T | undefined);
