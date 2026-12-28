@@ -64,6 +64,8 @@ export const api = {
   assignMechanics: (id: number, ids: number[]) => put(`/service/${id}/mechanics`, ids),
   setStatus: (id: number, status: string) => put(`/service/${id}/status`, { status }),
   generateInvoice: (id: number, amount: number, paymentStatus: string) =>
-    post<Invoice>(`/service/${id}/invoice`, { amount, paymentStatus }),
+      post<Invoice>(`/service/${id}/invoice`, { amount, paymentStatus }),
   invoices: () => get<Invoice[]>('/invoice'),
+  createOrder: (id: number) => post<{ key: string; orderId: string; amount: number }>(`/payment/invoice/${id}/order`, {}),
+  verifyPayment: (id: number, result: Record<string, string>) => post(`/payment/invoice/${id}/verify`, result),
 };
