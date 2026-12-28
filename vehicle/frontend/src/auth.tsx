@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { api, ApiError, setUnauthorizedHandler, token } from './api';
 import type { Me } from './types';
+import { clearCache } from './ui';
 
 interface Auth {
   user: Me | null; isAdmin: boolean; notice: string;
@@ -23,12 +24,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     });
     if (!token.get()) return;
     api.me().then(setUser)
-      .catch((e: ApiError) => { if (e.status !== 401) setError(e.message); })
-      .finally(() => setChecking(false));
+        .catch((e: ApiError) => { if (e.status !== 401) setError(e.message); })
+        .finally(() => setChecking(false));
   }, []);
 
   async function login(email: string, password: string) {
     token.set(await api.login(email, password));
+    clearCache();
     setUser(await api.me());
     setNotice('');
   }
