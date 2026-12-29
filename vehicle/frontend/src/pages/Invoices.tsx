@@ -115,11 +115,18 @@ export default function Invoices() {
             {billing && (
                 <FormDialog title={`Invoice job ${billing.requestId}`} action="Generate invoice" onClose={() => setBilling(null)}
                             onSubmit={async (f) => {
-                                await api.generateInvoice(billing.requestId, Number(f.get('amount')), String(f.get('status')));
+                                const choice = String(f.get('status'));
+                                const invoice = await api.generateInvoice(billing.requestId, Number(f.get('amount')),
+                                    choice === 'PAID' ? 'PAID' : 'UNPAID');
                                 await state.reload();
+                                if (choice === 'ONLINE') void pay(invoice, billing); // opens Razorpay after this dialog closes
                             }}>
                     <label>Amount (₹)<input name="amount" type="number" min="0.01" step="0.01" required defaultValue={billing.estimatedCost} /></label>
-                    <label>Payment<select name="status"><option value="UNPAID">Unpaid</option><option value="PAID">Paid</option></select></label>
+                    <label>Payment<select name="status">
+                        <option value="ONLINE">Pay online now (Razorpay)</option>
+                        <option value="PAID">Already paid (cash)</option>
+                        <option value="UNPAID">Pay later</option>
+                    </select></label>
                 </FormDialog>
             )}
         </>

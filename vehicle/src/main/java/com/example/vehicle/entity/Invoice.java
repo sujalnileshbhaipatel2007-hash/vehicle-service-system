@@ -14,6 +14,17 @@ public class Invoice {
     private double amount;
     private String paymentStatus;
 
+    // Set only by PaymentController; clients can read but never write them
+    @com.fasterxml.jackson.annotation.JsonProperty(access = com.fasterxml.jackson.annotation.JsonProperty.Access.READ_ONLY)
+    private String razorpayOrderId;
+    @com.fasterxml.jackson.annotation.JsonProperty(access = com.fasterxml.jackson.annotation.JsonProperty.Access.READ_ONLY)
+    private String razorpayPaymentId;
+
+    public String getRazorpayOrderId() { return razorpayOrderId; }
+    public void setRazorpayOrderId(String razorpayOrderId) { this.razorpayOrderId = razorpayOrderId; }
+    public String getRazorpayPaymentId() { return razorpayPaymentId; }
+    public void setRazorpayPaymentId(String razorpayPaymentId) { this.razorpayPaymentId = razorpayPaymentId; }
+
     public Invoice(Long invoiceId, String invoiceNumber, double amount, String paymentStatus) {
         this.invoiceId = invoiceId;
         this.invoiceNumber = invoiceNumber;
